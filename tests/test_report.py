@@ -106,6 +106,38 @@ def test_report_handles_nan_stats(tmp_path):
     assert "nan" not in doc.lower().replace("nasadem", "")
 
 
+def test_summary_skips_nan_pairs_and_uses_valid_one():
+    nan_pair = PairStat(
+        label_a="A", label_b="B", valid_pixels=0,
+        mean_bias=math.nan, mae=math.nan, rmse=math.nan,
+        std_dev=math.nan, diff_min=math.nan, diff_max=math.nan,
+        diff_raster="DIFF_A_minus_B.tif",
+    )
+    valid = _pair("C", "D", rmse=1.25)
+    summary = ReportGenerator._summary([nan_pair, valid], None)
+    assert "C − D" in summary
+    assert "1.250" in summary
+    assert "No valid overlapping pixels in any pair." in ReportGenerator._summary(
+        [nan_pair], None
+    )
+
+
+def test_reference_summary_skips_nan_reference_pairs():
+    nan_pair = PairStat(
+        label_a="Ref", label_b="A", valid_pixels=0,
+        mean_bias=math.nan, mae=math.nan, rmse=math.nan,
+        std_dev=math.nan, diff_min=math.nan, diff_max=math.nan,
+        diff_raster="DIFF_Ref_minus_A.tif",
+    )
+    valid = _pair("Ref", "B", rmse=0.75)
+    summary = ReportGenerator._summary([nan_pair, valid], "Ref")
+    assert "B" in summary
+    assert "0.750" in summary
+    assert "no pair has valid overlapping pixels" in ReportGenerator._summary(
+        [nan_pair], "Ref"
+    )
+
+
 # ----------------------------------------------------------------- _fmt util
 def test_fmt():
     assert _fmt(1.23456) == "1.235"

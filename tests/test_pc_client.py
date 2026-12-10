@@ -112,8 +112,38 @@ def test_search_follows_pagination(client, monkeypatch):
 
 def test_next_link_extraction():
     payload = {"links": [{"rel": "self", "href": "x"}, {"rel": "next", "href": "y"}]}
-    assert PlanetaryComputerClient._next_link(payload) == "y"
+    link = PlanetaryComputerClient._next_link(payload)
+    assert link is not None and link["href"] == "y"
     assert PlanetaryComputerClient._next_link({"links": []}) is None
+
+
+def test_search_follows_post_pagination(client, monkeypatch):
+    page1 = {
+        "features": [{"id": "a", "assets": {}}],
+        "links": [{
+            "rel": "next",
+            "href": "https://pc/next",
+            "method": "POST",
+            "body": {"token": "abc"},
+        }],
+    }
+    page2 = {"features": [{"id": "b", "assets": {}}], "links": []}
+    calls = []
+
+    def fake_post(url, body):
+        calls.append((url, body))
+        return page1 if len(calls) == 1 else page2
+
+    monkeypatch.setattr(client, "_http_post_json", fake_post)
+    monkeypatch.setattr(
+        client,
+        "_http_get_json",
+        lambda url: pytest.fail("POST next-link must not fall back to GET"),
+    )
+
+    items = client.search_items("cop-dem-glo-30", (0.0, 0.0, 1.0, 1.0))
+    assert [i["id"] for i in items] == ["a", "b"]
+    assert calls[1] == ("https://pc/next", {"token": "abc"})
 
 
 # --------------------------------------------------------------- find items
@@ -136,6 +166,49 @@ def test_find_items_prefers_named_asset(client, monkeypatch):
     assert len(items) == 1
     assert items[0].asset_key == "data"
     assert items[0].signed_href == "https://x/dem.tif?T"
+
+
+def test_find_items_ignores_thumbnail_only_item(client, monkeypatch):
+    raw = {
+        "features": [{
+            "id": "item3",
+            "assets": {
+                "thumbnail": {"href": "https://x/t.png", "type": "image/png"},
+            },
+        }]
+    }
+    monkeypatch.setattr(client, "get_sas_token", lambda c: "T")
+    monkeypatch.setattr(client, "search_items", lambda *a, **k: raw["features"])
+
+    assert client.find_items("nasadem", (0, 0, 1, 1), asset_key="missing") == []
+
+
+def test_find_items_fallback_does_not_poison_next_item(client, monkeypatch):
+    raw = {
+        "features": [
+            {
+                "id": "item4",
+                "assets": {
+                    "thumbnail": {"href": "https://x/t.png", "type": "image/png"},
+                    "elevation": {"href": "https://x/e.tif", "type": "image/tiff"},
+                },
+            },
+            {
+                "id": "item5",
+                "assets": {
+                    "data": {"href": "https://x/data.tif", "type": "image/tiff"},
+                    "elevation": {"href": "https://x/e2.tif", "type": "image/tiff"},
+                },
+            },
+        ]
+    }
+    monkeypatch.setattr(client, "get_sas_token", lambda c: "T")
+    monkeypatch.setattr(client, "search_items", lambda *a, **k: raw["features"])
+
+    items = client.find_items("mixed", (0, 0, 1, 1), asset_key="data")
+    assert items[0].asset_key == "elevation"
+    assert items[1].asset_key == "data"
+    assert items[1].href == "https://x/data.tif"
 
 
 def test_find_items_falls_back_to_raster_asset(client, monkeypatch):
@@ -274,3 +347,30 @@ def test_download_to_file_recovers_after_transient_errors(tmp_path, monkeypatch)
     download_to_file("https://pc/tile.tif", str(dest), backoff_seconds=0)
     assert dest.read_bytes() == b"OK"
     assert calls["n"] == 2
+
+
+def test_download_to_file_cancels_mid_stream(tmp_path, monkeypatch):
+    from dem_comparator.core.orchestrator import OrchestratorCancelled
+
+    monkeypatch.setattr(
+        pc_mod.urllib.request,
+        "urlopen",
+        lambda req, timeout=None: _FakeResponse(b"X" * 4096),
+    )
+
+    calls = {"n": 0}
+
+    def is_cancelled() -> bool:
+        calls["n"] += 1
+        # False for the pre-flight and first loop check; True after the
+        # first chunk has been written.
+        return calls["n"] > 2
+
+    dest = tmp_path / "tile.tif"
+    with pytest.raises(OrchestratorCancelled):
+        download_to_file(
+            "https://pc/tile.tif", str(dest), is_cancelled=is_cancelled
+        )
+
+    assert not dest.exists()
+    assert not (tmp_path / "tile.tif.part").exists(), ".part must be removed"

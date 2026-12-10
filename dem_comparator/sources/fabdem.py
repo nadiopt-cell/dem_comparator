@@ -248,6 +248,14 @@ class FABDEMSource(BaseDEMSource):
         if feedback is not None:
             feedback.pushInfo(f"[fabdem] bbox={bbox}")
 
+        def _check_cancelled() -> None:
+            if is_cancelled is not None and is_cancelled():
+                from ..core.orchestrator import OrchestratorCancelled
+
+                raise OrchestratorCancelled(
+                    "Run cancelled by user during FABDEM download."
+                )
+
         # 1) Enumerate candidate tiles.
         candidates = _tiles_intersecting_bbox(bbox)
         if not candidates:
@@ -266,6 +274,7 @@ class FABDEMSource(BaseDEMSource):
         urls: List[Tuple[str, str]] = []
         missing: List[str] = []
         for lat, lon in candidates:
+            _check_cancelled()
             url, tile = _tile_url(lat, lon)
             if _head_ok(url):
                 urls.append((url, tile))
@@ -296,6 +305,7 @@ class FABDEMSource(BaseDEMSource):
         os.makedirs(self.cache_dir, exist_ok=True)
         local_tiles: List[str] = []
         for url, tile in urls:
+            _check_cancelled()
             tile_path = os.path.join(self.cache_dir, f"{tile}_FABDEM_V1-2.tif")
             if os.path.exists(tile_path) and os.path.getsize(tile_path) > 0:
                 if feedback is not None:
@@ -309,6 +319,7 @@ class FABDEMSource(BaseDEMSource):
                     timeout=300,
                     user_agent="QGIS-DEM-Comparator/0.3 (FABDEM)",
                     feedback=feedback,
+                    is_cancelled=is_cancelled,
                 )
             local_tiles.append(tile_path)
 
@@ -321,6 +332,7 @@ class FABDEMSource(BaseDEMSource):
             raise RuntimeError(f"FABDEM: VRT build failed: {exc}") from exc
 
         # 4) Warp to output_path, clipped to the user's bbox.
+        _check_cancelled()
         try:
             if feedback is not None:
                 feedback.pushInfo(f"[fabdem] warping to {output_path}")

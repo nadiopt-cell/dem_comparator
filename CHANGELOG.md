@@ -4,6 +4,45 @@ All notable changes to the **DEM Comparator** QGIS plugin are documented
 here. Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows [SemVer](https://semver.org/).
 
+## [0.3.4] — 2026-12-10
+
+### Fixed
+- **Russian UI inside the dialog**: `apply_translations()` called
+  `dialog.findChildren()` without a type argument, which real PyQt rejects
+  with `TypeError`. It now asks for `QWidget` children and the labels,
+  group titles and combo items are actually translated on Russian QGIS.
+- **Cancellation reaches downloads**: `download_to_file()` polls an
+  optional `is_cancelled` callback between chunks, removes the `.part`
+  file and raises `OrchestratorCancelled`. The hook is forwarded through
+  the Planetary Computer tile cache, SRTM and FABDEM (including the HEAD
+  and per-tile download loops).
+- **Planetary Computer client**: `find_items()` no longer mutates the
+  `asset_key` argument between items; the fallback only accepts GeoTIFF
+  assets (never `image/png`/`image/jpeg` thumbnails); STAC pagination
+  honours POST next-links with a request body.
+- **Difference filenames** are sanitised (`DIFF_FABDEM_30_m_DTM_..._minus_...`)
+  while the original human-readable labels stay in `PairStat` and the
+  report. The comparator docstring now states the reference-mode sign
+  (`reference - other`).
+- **Report summary** ignores pairs whose RMSE is NaN; if every pair has
+  no overlap it says so instead of picking a meaningless first pair.
+- **Draw tool**: mouse-move no longer writes a log line per pixel, the
+  rubber band seeds five vertices (matching the five moved corners), and
+  the previously active map tool is restored after the rectangle is
+  drawn.
+- **Plugin lifecycle/UI**: the unused toolbar created in `__init__` is
+  gone; all message-bar/log levels use `Qgis.Info/Warning/Critical`; the
+  Cancel button starts disabled; a saved single local-file path is read
+  back as a list; manual extent spin boxes show 5 decimals; the run
+  requires at least two DEM inputs before starting a task.
+- Removed the unused `core/downloader_base.py` and fixed the two broken
+  em dashes in `metadata.txt` and `sources/srtm.py`.
+
+### Tests
+- New/updated tests for real-QDialog translation, PC asset fallback and
+  POST pagination, download cancellation, FABDEM cancellation, NaN report
+  summaries and sanitised diff filenames.
+
 ## [0.3.3] — 2026-12-10
 
 ### Fixed

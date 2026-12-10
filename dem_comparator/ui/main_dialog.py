@@ -96,6 +96,7 @@ class DEMComparatorDialog(QDialog, _FORM):
 
         self.btnBrowseOutput.clicked.connect(self._choose_output_dir)
         self.btnRun.clicked.connect(self.runRequested.emit)
+        self.btnCancel.setEnabled(False)
         self.btnCancel.clicked.connect(self.cancelRequested.emit)
         self.btnClose.clicked.connect(self.reject)
         self.btnDrawRectangle.clicked.connect(self.drawRectangleRequested.emit)
@@ -248,6 +249,10 @@ class DEMComparatorDialog(QDialog, _FORM):
             # Local DEM file list (issue #4): stored as a string list.
             try:
                 saved_paths = s.value(f"{g}/local_paths", [], type=list, section=section) or []
+                # PyQt5 on Windows sometimes hands a single string back
+                # instead of a one-element list.
+                if isinstance(saved_paths, str):
+                    saved_paths = [saved_paths]
                 self.listLocalDems.clear()
                 for path in saved_paths:
                     if isinstance(path, str) and path:

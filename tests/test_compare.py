@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 import pytest
@@ -82,6 +83,22 @@ def test_all_pairs_stats(two_dems, tmp_path):
 
     # Diff raster must exist with the exact pairwise naming convention.
     assert p.diff_raster.endswith("DIFF_A_minus_B.tif")
+
+
+def test_diff_filename_is_sanitised(two_dems, tmp_path):
+    pa, pb = two_dems
+    label_a = "FABDEM (30 m, DTM, CC BY-NC-SA)"
+    label_b = "Copernicus GLO-30 (30 m, DSM)"
+    result = Comparator(str(tmp_path / "diffs")).compare(
+        [(label_a, pa), (label_b, pb)]
+    )
+    pair = result.pairs[0]
+
+    assert pair.label_a == label_a
+    assert pair.label_b == label_b
+    assert os.path.basename(pair.diff_raster) == (
+        "DIFF_FABDEM_30_m_DTM_CC_BY-NC-SA_minus_Copernicus_GLO-30_30_m_DSM.tif"
+    )
 
 
 def test_diff_raster_values_and_nodata(two_dems, tmp_path):

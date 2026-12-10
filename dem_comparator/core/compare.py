@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional, Tuple
 
@@ -109,6 +110,10 @@ class Comparator:
     def compare(self, rasters: List[Tuple[str, str]]) -> ComparisonResult:
         """Compute differences.
 
+        All-pairs mode writes ``A - B`` in the order the rasters were
+        supplied. Reference mode writes ``reference - other`` and labels the
+        pair as ``(reference, other)``.
+
         :param rasters: list of (label, aligned_path) pairs.
         :returns: ComparisonResult with paths and stats.
         """
@@ -171,6 +176,17 @@ class Comparator:
 
 
 # ---------------------------------------------------------------------- helpers
+
+
+def _safe_label(label: str) -> str:
+    """Turn a human-readable DEM label into a filesystem-safe slug."""
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", label).strip("_")
+    # Local DEM names are file basenames ("my_dem.tif"); drop the raster
+    # extension so the diff is not called ``..._my_dem.tif_minus_....tif``.
+    stem, ext = os.path.splitext(safe)
+    if ext.lower() in (".tif", ".tiff", ".img", ".asc", ".grd"):
+        safe = stem.strip("_")
+    return safe or "dem"
 
 
 def _read_as_float(path: str) -> Tuple[np.ndarray, "gdal.Dataset"]:
@@ -240,7 +256,10 @@ def _write_diff_and_stats(
         le95 = float(np.percentile(abs_diff, 95))
         hist_counts, hist_edges = _difference_histogram(diff_only_valid)
 
-    base = f"{_PAIR_INDEX_PREFIX}{label_a}_minus_{label_b}.tif"
+    base = (
+        f"{_PAIR_INDEX_PREFIX}{_safe_label(label_a)}"
+        f"_minus_{_safe_label(label_b)}.tif"
+    )
     out_path = os.path.join(output_dir, base)
 
     # Write a Float32 raster with NaN-pixels as nodata (we use -9999 for GDAL).

@@ -125,6 +125,7 @@ RU: Dict[str, str] = {
         "Сравнение нескольких глобальных ЦМР на одной территории",
     "DEM Comparator Results": "Результаты DEM Comparator",
     "Select at least one DEM source.": "Выберите хотя бы один источник ЦМР.",
+    "Select at least two DEM sources.": "Выберите минимум два источника ЦМР.",
     "No extent available.": "Охват не задан.",
     "Choose an output directory.": "Укажите каталог вывода.",
     "Invalid extent: {exc}": "Некорректный охват: {exc}",
@@ -171,11 +172,16 @@ def apply_translations(dialog) -> None:
 
         children: List[object] = []
         try:
-            children = list(dialog.findChildren())
-        except TypeError:
-            children = []
+            # Real Qt dialogs require a type argument; the duck-typed test
+            # doubles below accept ``findChildren(None)`` or no argument.
+            from qgis.PyQt.QtWidgets import QWidget
+
+            children = list(dialog.findChildren(QWidget))
         except Exception:
-            children = []
+            try:
+                children = list(dialog.findChildren())
+            except Exception:
+                children = []
 
         for widget in children:
             # QGroupBox-style widgets: title()/setTitle(). Guarded with a

@@ -45,10 +45,10 @@ class DrawnRectangleTool(QgsMapTool):
             self._start_x = sp.x()
             self._start_y = sp.y()
             self._rubber.reset(QgsWkbTypes.PolygonGeometry)
-            self._rubber.addPoint(sp)
-            self._rubber.addPoint(sp)
-            self._rubber.addPoint(sp)
-            self._rubber.addPoint(sp)
+            # The move handler updates five vertices (four corners plus the
+            # closing vertex), so seed five points here ? not four.
+            for _ in range(5):
+                self._rubber.addPoint(sp)
             self._rubber.show()
         except Exception as exc:
             log_error(f"canvasPressEvent rubber failed: {exc}", exc, "tool")
@@ -56,14 +56,11 @@ class DrawnRectangleTool(QgsMapTool):
 
     def canvasMoveEvent(self, event) -> None:  # noqa: N802 - QGIS API
         if self._rubber is None or self._start_x is None:
-            log(f"canvasMoveEvent skipped: rubber={self._rubber is not None}, "
-                f"start={self._start_x is not None}", "tool")
             return
         try:
             ep = self.toMapCoordinates(event.pos())
             x0, y0 = self._start_x, self._start_y
             x1, y1 = ep.x(), ep.y()
-            log(f"canvasMoveEvent: ({x1:.4f}, {y1:.4f})", "tool")
             corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
             for i, (px, py) in enumerate(corners):
                 self._rubber.movePoint(i, _pt(px, py))

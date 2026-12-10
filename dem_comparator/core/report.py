@@ -23,6 +23,7 @@ import csv
 import datetime
 import html
 import json
+import math
 import os
 from typing import Iterable, List, Mapping, Optional, Sequence
 
@@ -207,19 +208,25 @@ class ReportGenerator:
         if not pairs:
             return "No pairs to compare."
         if reference is not None:
-            best = min(
-                (p for p in pairs if p.label_a == reference),
-                key=lambda p: p.rmse,
-                default=None,
-            )
-            if best is None:
-                return f"Reference DEM was <b>{html.escape(reference)}</b> but no pairs were computed."
+            candidates = [
+                p for p in pairs
+                if p.label_a == reference and not math.isnan(p.rmse)
+            ]
+            if not candidates:
+                return (
+                    f"Reference DEM was <b>{html.escape(reference)}</b> but "
+                    "no pair has valid overlapping pixels."
+                )
+            best = min(candidates, key=lambda p: p.rmse)
             return (
                 f"Reference DEM is <b>{html.escape(reference)}</b>. "
                 f"Closest match by RMSE: <b>{html.escape(best.label_b)}</b> "
                 f"(RMSE = {_fmt(best.rmse)} m)."
             )
-        best = min(pairs, key=lambda p: p.rmse)
+        candidates = [p for p in pairs if not math.isnan(p.rmse)]
+        if not candidates:
+            return "No valid overlapping pixels in any pair."
+        best = min(candidates, key=lambda p: p.rmse)
         return (
             f"Across all pairs, the smallest RMSE is "
             f"<b>{html.escape(best.label_a)} − {html.escape(best.label_b)}</b> "

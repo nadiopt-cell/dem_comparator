@@ -38,25 +38,25 @@
        <widget class="QLabel" name="lblXMin"><property name="text"><string>X min:</string></property></widget>
       </item>
       <item row="2" column="1">
-       <widget class="QDoubleSpinBox" name="sbXMin"><property name="minimum"><double>-180.000000000000000</double></property><property name="maximum"><double>180.000000000000000</double></property></widget>
+       <widget class="QDoubleSpinBox" name="sbXMin"><property name="decimals"><number>5</number></property><property name="minimum"><double>-180.000000000000000</double></property><property name="maximum"><double>180.000000000000000</double></property></widget>
       </item>
       <item row="3" column="0">
        <widget class="QLabel" name="lblXMax"><property name="text"><string>X max:</string></property></widget>
       </item>
       <item row="3" column="1">
-       <widget class="QDoubleSpinBox" name="sbXMax"><property name="minimum"><double>-180.000000000000000</double></property><property name="maximum"><double>180.000000000000000</double></property></widget>
+       <widget class="QDoubleSpinBox" name="sbXMax"><property name="decimals"><number>5</number></property><property name="minimum"><double>-180.000000000000000</double></property><property name="maximum"><double>180.000000000000000</double></property></widget>
       </item>
       <item row="4" column="0">
        <widget class="QLabel" name="lblYMin"><property name="text"><string>Y min:</string></property></widget>
       </item>
       <item row="4" column="1">
-       <widget class="QDoubleSpinBox" name="sbYMin"><property name="minimum"><double>-90.000000000000000</double></property><property name="maximum"><double>90.000000000000000</double></property></widget>
+       <widget class="QDoubleSpinBox" name="sbYMin"><property name="decimals"><number>5</number></property><property name="minimum"><double>-90.000000000000000</double></property><property name="maximum"><double>90.000000000000000</double></property></widget>
       </item>
       <item row="5" column="0">
        <widget class="QLabel" name="lblYMax"><property name="text"><string>Y max:</string></property></widget>
       </item>
       <item row="5" column="1">
-       <widget class="QDoubleSpinBox" name="sbYMax"><property name="minimum"><double>-90.000000000000000</double></property><property name="maximum"><double>90.000000000000000</double></property></widget>
+       <widget class="QDoubleSpinBox" name="sbYMax"><property name="decimals"><number>5</number></property><property name="minimum"><double>-90.000000000000000</double></property><property name="maximum"><double>90.000000000000000</double></property></widget>
       </item>
      </layout>
     </widget>

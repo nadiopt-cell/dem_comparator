@@ -110,7 +110,7 @@ class _FakeDialog:
     def setWindowTitle(self, value):  # noqa: N802
         self._title = value
 
-    def findChildren(self):
+    def findChildren(self, cls=None):  # noqa: N802 - Qt API shape
         return self._children
 
 
@@ -139,3 +139,36 @@ def test_apply_translations_never_raises():
     set_locale_override("ru")
     apply_translations(_Broken())      # must not raise
     apply_translations(_FakeDialog([object()]))  # unknown widgets are ignored
+
+
+def test_apply_translations_real_qdialog(require_qgis):
+    """Real Qt children must be discovered and translated."""
+    from qgis.PyQt.QtWidgets import (
+        QApplication,
+        QComboBox,
+        QDialog,
+        QGroupBox,
+        QLabel,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    dialog = QDialog()
+    dialog.setWindowTitle("DEM Comparator")
+    group = QGroupBox("Territory", dialog)
+    label = QLabel("Resolution:", dialog)
+    button = QLabel("Cancel", dialog)
+    combo = QComboBox(dialog)
+    combo.addItems(["10 m", "30 m"])
+
+    set_locale_override("ru")
+    try:
+        apply_translations(dialog)
+        assert dialog.windowTitle() == "Сравнение ЦМР"
+        assert group.title() == "Территория"
+        assert label.text() == "Разрешение:"
+        assert button.text() == "Отмена"
+        assert [combo.itemText(i) for i in range(combo.count())] == ["10 м", "30 м"]
+    finally:
+        dialog.deleteLater()
+        app.processEvents()
+        set_locale_override(None)

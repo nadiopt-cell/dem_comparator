@@ -214,6 +214,7 @@ class BaseDEMSource(ABC):
         self,
         item: PCItem,
         feedback: Optional[QgsProcessingFeedback] = None,
+        is_cancelled=None,
     ) -> str:
         """Return a GDAL-openable path for ``item``'s raster.
 
@@ -241,6 +242,7 @@ class BaseDEMSource(ABC):
             path,
             user_agent=self.pc_client.user_agent,
             feedback=feedback,
+            is_cancelled=is_cancelled,
         )
         return path
 
@@ -286,7 +288,11 @@ class BaseDEMSource(ABC):
                 raise OrchestratorCancelled(
                     "Run cancelled by user during tile download."
                 )
-            local_tiles.append(self._ensure_local_tile(item, feedback=feedback))
+            local_tiles.append(
+                self._ensure_local_tile(
+                    item, feedback=feedback, is_cancelled=is_cancelled
+                )
+            )
 
         if feedback is not None:
             feedback.pushInfo(f"[{self.id}] building mosaic VRT")

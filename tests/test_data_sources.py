@@ -7,8 +7,11 @@ No network access is performed here.
 """
 from __future__ import annotations
 
+import pytest
+
 from conftest import HAVE_QGIS  # noqa: F401  (ensures stubs load first)
 
+from dem_comparator.core.orchestrator import OrchestratorCancelled
 from dem_comparator.sources import fabdem, srtm
 
 
@@ -50,3 +53,14 @@ def test_fabdem_one_degree_bbox_yields_one_tile():
 def test_source_metadata():
     assert fabdem.FABDEMSource.vertical_datum == "EGM2008"
     assert srtm.SRTMSource.vertical_datum == "EGM96"
+
+
+def test_srtm_tile_cancellation_propagates(tmp_path, monkeypatch):
+    source = srtm.SRTMSource(str(tmp_path))
+
+    def cancel_download(*args, **kwargs):
+        raise OrchestratorCancelled("cancelled")
+
+    monkeypatch.setattr(srtm, "download_to_file", cancel_download)
+    with pytest.raises(OrchestratorCancelled):
+        source._ensure_tile(46, 8)

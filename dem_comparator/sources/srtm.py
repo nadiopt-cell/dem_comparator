@@ -156,7 +156,9 @@ class SRTMSource(BaseDEMSource):
         )
 
     # --------------------------------------------------------------- fetch
-    def _ensure_tile(self, lat: int, lon: int, feedback=None) -> Optional[str]:
+    def _ensure_tile(
+        self, lat: int, lon: int, feedback=None, is_cancelled=None
+    ) -> Optional[str]:
         """Download + decompress one Skadi tile; return local .hgt path."""
         name = _tile_name(lat, lon)
         os.makedirs(self.cache_dir, exist_ok=True)
@@ -177,8 +179,13 @@ class SRTMSource(BaseDEMSource):
                 timeout=300,
                 user_agent=_USER_AGENT,
                 feedback=feedback,
+                is_cancelled=is_cancelled,
             )
         except Exception as exc:
+            from ..core.orchestrator import OrchestratorCancelled
+
+            if isinstance(exc, OrchestratorCancelled):
+                raise
             cause = getattr(exc, "__cause__", None)
             if isinstance(cause, urllib.error.HTTPError) and cause.code == 404:
                 # Ocean tiles are simply absent from the archive.
@@ -233,12 +240,14 @@ class SRTMSource(BaseDEMSource):
         for lat, lon in tiles:
             if is_cancelled is not None and is_cancelled():
                 raise OrchestratorCancelled("Run cancelled by user during SRTM download.")
-            path = self._ensure_tile(lat, lon, feedback=feedback)
+            path = self._ensure_tile(
+                lat, lon, feedback=feedback, is_cancelled=is_cancelled
+            )
             if path is not None:
                 hgt_paths.append(path)
         if not hgt_paths:
             raise RuntimeError(
-                "SRTM: none of the tiles covering this extent exist ? the area "
+                "SRTM: none of the tiles covering this extent exist — the area "
                 "may be entirely ocean or outside SRTM coverage."
             )
 

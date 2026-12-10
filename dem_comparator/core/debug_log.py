@@ -15,7 +15,7 @@ import os
 import traceback
 from typing import Optional
 
-from qgis.core import QgsMessageLog
+from qgis.core import Qgis, QgsMessageLog
 
 TAG = "DEM Comparator"
 
@@ -23,13 +23,13 @@ TAG = "DEM Comparator"
 def log(message: str, tag: str = TAG) -> None:
     """Отправить информационное сообщение в QGIS Log Messages."""
     caller = _caller_info()
-    QgsMessageLog.logMessage(f"[{caller}] {message}", tag, level=0)
+    QgsMessageLog.logMessage(f"[{caller}] {message}", tag, level=Qgis.Info)
 
 
 def log_warn(message: str, tag: str = TAG) -> None:
     """Отправить предупреждение в QGIS Log Messages."""
     caller = _caller_info()
-    QgsMessageLog.logMessage(f"[{caller}] {message}", tag, level=1)
+    QgsMessageLog.logMessage(f"[{caller}] {message}", tag, level=Qgis.Warning)
 
 
 def log_error(message: str, exc: Optional[BaseException] = None, tag: str = TAG) -> None:
@@ -37,15 +37,15 @@ def log_error(message: str, exc: Optional[BaseException] = None, tag: str = TAG)
     caller = _caller_info()
     if exc is not None:
         tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-        QgsMessageLog.logMessage(f"[{caller}] {message}\n{tb}", tag, level=2)
+        QgsMessageLog.logMessage(f"[{caller}] {message}\n{tb}", tag, level=Qgis.Critical)
     else:
-        QgsMessageLog.logMessage(f"[{caller}] {message}", tag, level=2)
+        QgsMessageLog.logMessage(f"[{caller}] {message}", tag, level=Qgis.Critical)
 
 
 def log_variable(name: str, value, tag: str = TAG) -> None:
     """Зафиксировать значение переменной для отладки."""
     caller = _caller_info()
-    QgsMessageLog.logMessage(f"[{caller}] {name} = {value!r}", tag, level=0)
+    QgsMessageLog.logMessage(f"[{caller}] {name} = {value!r}", tag, level=Qgis.Info)
 
 
 def _caller_info() -> str:

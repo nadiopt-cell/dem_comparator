@@ -49,6 +49,15 @@ class PCError(Exception):
     """Raised when the PC catalogue or token endpoint fails."""
 
 
+def _is_geotiff_asset(asset: dict) -> bool:
+    """True for asset dicts that point at a GeoTIFF (not a thumbnail)."""
+    asset_type = (asset.get("type") or "").lower()
+    if "tiff" in asset_type or "geotiff" in asset_type:
+        return True
+    href = (asset.get("href") or "").lower().split("?", 1)[0]
+    return href.endswith((".tif", ".tiff"))
+
+
 def _urlopen_with_retry(
     request_factory: Callable[[int], urllib.request.Request],
     *,
@@ -102,15 +111,27 @@ def download_to_file(
     backoff_seconds: float = RETRY_BACKOFF_SECONDS,
     user_agent: str = "QGIS-DEM-Comparator/0.3 (PC)",
     feedback=None,
+    is_cancelled: Optional[Callable[[], bool]] = None,
 ) -> str:
     """Stream ``url`` to ``dest_path`` with retry/backoff (issue #5 helper).
 
     The bytes land in ``dest_path + ".part"`` first and are renamed on
     success, so a cancelled or failed download never leaves a corrupt
-    file behind. Returns ``dest_path``.
+    file behind. ``is_cancelled`` is polled between chunks; cancellation
+    removes the partial file and raises ``OrchestratorCancelled``.
+
+    Returns ``dest_path``.
     """
     def _factory(_attempt: int) -> urllib.request.Request:
         return urllib.request.Request(url, headers={"User-Agent": user_agent})
+
+    cancel_exc_type = None
+    if is_cancelled is not None:
+        # Imported lazily: orchestrator -> sources.base -> pc_client, so a
+        # module-level import would be circular.
+        from .orchestrator import OrchestratorCancelled as cancel_exc_type
+        if is_cancelled():
+            raise cancel_exc_type("Run cancelled by user before download.")
 
     tmp_path = dest_path + ".part"
     try:
@@ -123,6 +144,8 @@ def download_to_file(
             feedback=feedback,
         ) as resp, open(tmp_path, "wb") as fh:
             while True:
+                if is_cancelled is not None and is_cancelled():
+                    raise cancel_exc_type("Run cancelled by user during download.")
                 chunk = resp.read(_CHUNK_BYTES)
                 if not chunk:
                     break
@@ -132,6 +155,8 @@ def download_to_file(
         raise
     except Exception as exc:
         _quiet_remove(tmp_path)
+        if cancel_exc_type is not None and isinstance(exc, cancel_exc_type):
+            raise
         raise PCError(f"Tile download failed for {url}: {exc}") from exc
     os.replace(tmp_path, dest_path)
     return dest_path
@@ -221,10 +246,21 @@ class PlanetaryComputerClient:
         items = raw.get("features", [])
         if not items:
             return []
-        # PC uses cursor pagination; follow ``next`` until exhausted.
+        # PC uses cursor pagination; follow ``next`` until exhausted. STAC
+        # servers may advertise a POST next-link (with a request body), so
+        # honour ``method`` instead of assuming GET.
         next_link = self._next_link(raw)
         while next_link:
-            more = self._http_get_json(next_link)
+            href = next_link.get("href")
+            if not href:
+                break
+            if (next_link.get("method") or "GET").upper() == "POST":
+                body = next_link.get("body") or {}
+                if isinstance(body, str):
+                    body = json.loads(body)
+                more = self._http_post_json(href, body)
+            else:
+                more = self._http_get_json(href)
             items.extend(more.get("features", []))
             next_link = self._next_link(more)
             if len(items) >= limit:
@@ -233,13 +269,11 @@ class PlanetaryComputerClient:
         return items
 
     @staticmethod
-    def _next_link(payload: dict) -> Optional[str]:
-        """Pull the ``links[rel=next].href`` (if any) from a STAC response."""
+    def _next_link(payload: dict) -> Optional[dict]:
+        """Return the raw ``links[rel=next]`` entry (href + optional method)."""
         for link in payload.get("links", []):
-            if link.get("rel") == "next":
-                href = link.get("href")
-                if href:
-                    return href
+            if link.get("rel") == "next" and link.get("href"):
+                return link
         return None
 
     # ----------------------------------------------------- high-level API
@@ -256,13 +290,17 @@ class PlanetaryComputerClient:
         out: List[PCItem] = []
         for item in raw_items:
             assets = item.get("assets", {})
-            asset = assets.get(asset_key)
+            # ``picked_key`` is per item: mutating the method argument used
+            # to make a later item fall back to the previous item's key.
+            picked_key = asset_key
+            asset = assets.get(picked_key)
             if asset is None:
-                # Fallback: pick the first raster-like asset.
+                # Fallback: only real GeoTIFF rasters. Thumbnails
+                # (image/png, image/jpeg) must never become DEM inputs.
                 for k, v in assets.items():
-                    if (v.get("type") or "").startswith("image/"):
+                    if _is_geotiff_asset(v):
                         asset = v
-                        asset_key = k
+                        picked_key = k
                         break
             if asset is None:
                 continue
@@ -274,7 +312,7 @@ class PlanetaryComputerClient:
                 PCItem(
                     item_id=item.get("id", ""),
                     href=href,
-                    asset_key=asset_key,
+                    asset_key=picked_key,
                     signed_href=signed,
                 )
             )

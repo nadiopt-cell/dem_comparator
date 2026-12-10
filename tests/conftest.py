@@ -122,6 +122,12 @@ if not HAVE_QGIS:  # pragma: no cover - exercised only without QGIS
     _qgis_core = types.ModuleType("qgis.core")
     _qgis_core.QgsCoordinateReferenceSystem = _StubCRS
     _qgis_core.QgsRectangle = _StubRectangle
+    class _StubQgis:
+        Info = 0
+        Warning = 1
+        Critical = 2
+
+    _qgis_core.Qgis = _StubQgis
     for _name in (
         "QgsCoordinateTransform",
         "QgsCoordinateTransformContext",
@@ -134,10 +140,14 @@ if not HAVE_QGIS:  # pragma: no cover - exercised only without QGIS
         "QgsApplication",
         "QgsProject",
         "QgsSettings",
-        "QgsMessageLog",
         "QgsTask",
     ):
         setattr(_qgis_core, _name, type(_name, (_StubAny,), {}))
+    _qgis_core.QgsMessageLog = type(
+        "QgsMessageLog",
+        (),
+        {"logMessage": staticmethod(lambda *a, **k: None)},
+    )
     _qgis.core = _qgis_core
     _qgis_pyqt = types.ModuleType("qgis.PyQt")
     _qgis_pyqt.__path__ = []

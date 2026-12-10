@@ -9,6 +9,7 @@ import os
 from typing import Optional
 
 from qgis.core import (
+    Qgis,
     QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsProject,
@@ -47,10 +48,9 @@ class DEMComparatorPlugin:
         self.iface = iface
         self.action: QAction | None = None
         self._menu = "&DEM Comparator"
-        self._toolbar = self.iface.addToolBar("DEM Comparator")
-        self._toolbar.setObjectName("DEMComparatorToolbar")
         self._dialog: Optional[DEMComparatorDialog] = None
         self._draw_tool: Optional[DrawnRectangleTool] = None
+        self._previous_map_tool = None
         self._task: Optional[DemComparatorTask] = None
 
     # ------------------------------------------------------------------ init
@@ -96,10 +96,14 @@ class DEMComparatorPlugin:
     # -------------------------------------------------------------- canvas
     def _activate_draw_tool(self) -> None:
         log("Activating draw-on-map tool")
+        canvas = self.iface.mapCanvas()
         if self._draw_tool is None:
-            self._draw_tool = DrawnRectangleTool(self.iface.mapCanvas())
+            self._draw_tool = DrawnRectangleTool(canvas)
             self._draw_tool.extentDrawn.connect(self._on_extent_drawn)
-        self.iface.mapCanvas().setMapTool(self._draw_tool)
+        current = canvas.mapTool()
+        if current is not None and current is not self._draw_tool:
+            self._previous_map_tool = current
+        canvas.setMapTool(self._draw_tool)
 
     def _on_extent_drawn(self, rect: QgsRectangle, crs_authid: str) -> None:
         log(f"Extent drawn: rect=({rect.xMinimum():.4f}, {rect.yMinimum():.4f}, "
@@ -110,6 +114,18 @@ class DEMComparatorPlugin:
         bbox = (rect.xMinimum(), rect.yMinimum(), rect.xMaximum(), rect.yMaximum())
         log(f"Calling set_extent_from_user_draw(bbox={bbox}, crs={crs_authid})")
         self._dialog.set_extent_from_user_draw(bbox, crs_authid)
+        self._restore_previous_map_tool()
+
+    def _restore_previous_map_tool(self) -> None:
+        """Return the canvas to the tool that was active before drawing."""
+        if self._previous_map_tool is None:
+            return
+        previous = self._previous_map_tool
+        self._previous_map_tool = None
+        try:
+            self.iface.mapCanvas().setMapTool(previous)
+        except Exception as exc:
+            log_warn(f"Could not restore previous map tool: {exc}")
 
     # ----------------------------------------------------------- pipeline
     def _start_pipeline(self) -> None:
@@ -125,10 +141,13 @@ class DEMComparatorPlugin:
         log_variable("comparison_mode", state.comparison_mode)
 
         # ---- input validation
-        if not state.selected_sources and not state.local_paths:
-            log_warn("Validation: no sources selected")
+        total_sources = len(state.selected_sources) + len(state.local_paths)
+        if total_sources < 2:
+            log_warn(f"Validation: only {total_sources} source(s) selected")
             QMessageBox.warning(
-                self._dialog, tr("DEM Comparator"), tr("Select at least one DEM source.")
+                self._dialog,
+                tr("DEM Comparator"),
+                tr("Select at least two DEM sources."),
             )
             return
         for path in state.local_paths:
@@ -266,7 +285,7 @@ class DEMComparatorPlugin:
                 tr("Done. {added} layers added. Report: {path}").format(
                     added=added, path=self._task.report_path
                 ),
-                level=0,
+                level=Qgis.Info,
                 duration=8,
             )
 
@@ -283,14 +302,14 @@ class DEMComparatorPlugin:
             self.iface.messageBar().pushMessage(
                 tr("DEM Comparator"),
                 tr("Run cancelled."),
-                level=1,
+                level=Qgis.Warning,
                 duration=5,
             )
         elif self._task.exception is not None:
             self.iface.messageBar().pushMessage(
                 tr("DEM Comparator"),
                 tr("Run failed: {exc}").format(exc=self._task.exception),
-                level=2,
+                level=Qgis.Critical,
                 duration=8,
             )
         self._task = None
