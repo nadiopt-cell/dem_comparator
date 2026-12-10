@@ -28,14 +28,21 @@ _DEFAULT_CREATION_OPTIONS = ["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"
 def build_vrt_for_items(
     signed_hrefs: Iterable[str],
 ) -> str:
-    """Return a VRT path that mosaics all ``signed_hrefs`` (COGs / TIFs)."""
+    """Return a VRT path that mosaics all ``signed_hrefs`` (COGs / TIFs).
+
+    Source nodata is left to GDAL's per-source detection: PC collections do
+    not share one convention (NASADEM uses -32768 while the Copernicus and
+    FABDEM COGs use -9999). Forcing a single ``-srcnodata`` value would turn
+    NASADEM's -32768 voids into valid -32 km elevations. ``VRTNodata`` only
+    sets the nodata of the mosaic itself.
+    """
     hrefs = list(signed_hrefs)
     if not hrefs:
         raise ValueError("No items to mosaic.")
     tmp_dir = tempfile.mkdtemp(prefix="dem_cmp_vrt_")
     vrt_path = os.path.join(tmp_dir, "mosaic.vrt")
     gdal.UseExceptions()
-    gdal.BuildVRT(vrt_path, hrefs, srcNodata=NODATA, VRTNodata=NODATA)
+    gdal.BuildVRT(vrt_path, hrefs, VRTNodata=NODATA)
     return vrt_path
 
 
@@ -66,7 +73,6 @@ def warp_to_output(
         yRes=resolution_deg,
         resampleAlg=_normalize_resampling(resampling),
         dstNodata=NODATA,
-        srcNodata=NODATA,
         multithread=True,
         creationOptions=_DEFAULT_CREATION_OPTIONS,
     )

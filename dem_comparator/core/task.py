@@ -1,17 +1,25 @@
 """Background task that runs the orchestrator without blocking the UI."""
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from qgis.core import (
+    Qgis,
+    QgsMessageLog,
     QgsProcessingFeedback,
-    QgsRasterLayer,
     QgsTask,
 )
 
 from .compare import ComparisonResult
 from .orchestrator import Orchestrator, OrchestratorCancelled, OrchestratorError
 from ..sources.base import BaseDEMSource
+
+_LOG_TAG = "DEM Comparator"
+
+
+def _log_message(message: str, level: Qgis.MessageLevel = Qgis.Info) -> None:
+    """Write ``message`` to the QGIS message log (thread-safe)."""
+    QgsMessageLog.logMessage(str(message), _LOG_TAG, level=level)
 
 
 class _ProgressForwarder(QgsProcessingFeedback):
@@ -27,13 +35,13 @@ class _ProgressForwarder(QgsProcessingFeedback):
         self._task = task
 
     def pushInfo(self, msg: str) -> None:  # noqa: N802 - QGIS API
-        self._task.pushMessage(msg)
+        _log_message(msg, Qgis.Info)
 
     def pushWarning(self, msg: str) -> None:  # noqa: N802 - QGIS API
-        self._task.pushMessage(f"WARNING: {msg}")
+        _log_message(f"WARNING: {msg}", Qgis.Warning)
 
     def reportError(self, msg: str, fatal: bool = False) -> None:  # noqa: N802
-        self._task.pushMessage(f"ERROR: {msg}")
+        _log_message(f"ERROR: {msg}", Qgis.Critical)
 
     def setProgress(self, percent: float) -> None:  # noqa: N802 - QGIS API
         self._task.setProgress(percent)
@@ -63,7 +71,9 @@ class DemComparatorTask(QgsTask):
         self.reference_id = reference_id
 
         self._feedback = _ProgressForwarder(self)
-        self.aligned_layers: List[QgsRasterLayer] = []
+        # (path, layer_name) pairs; QgsRasterLayer objects are created by
+        # the plugin on the main thread when the task finishes.
+        self.aligned_rasters: List[Tuple[str, str]] = []
         self.comparison: Optional[ComparisonResult] = None
         self.report_path: Optional[str] = None
         self.exception: Optional[BaseException] = None
@@ -73,7 +83,7 @@ class DemComparatorTask(QgsTask):
     def run(self) -> bool:  # noqa: D401 - QGIS task API
         try:
             orch = Orchestrator(self.output_dir, feedback=self._feedback)
-            layers, stats, report = orch.run(
+            rasters, stats, report = orch.run(
                 sources=self.sources,
                 extent=self.extent,
                 resolution_m=self.resolution_m,
@@ -92,7 +102,7 @@ class DemComparatorTask(QgsTask):
             self.exception = exc
             return False
 
-        self.aligned_layers = layers
+        self.aligned_rasters = rasters
         self.comparison = stats
         self.report_path = report
         return True
@@ -105,23 +115,19 @@ class DemComparatorTask(QgsTask):
         # Bridge back to the main thread via the taskManagerCompleted signal.
         # The plugin subscribes to it and updates the UI.
         if self.exception is not None:
-            self.pushMessage(f"Error: {self.exception}")
+            _log_message(f"Error: {self.exception}", Qgis.Critical)
         elif not result:
-            self.pushMessage("Task did not complete.")
-        # Emit a custom message via the application event log for diagnostics.
-        try:
-            from qgis.core import QgsMessageLog
-            if result:
-                summary = (
-                    f"Run complete. {len(self.aligned_layers)} DEMs aligned, "
-                    f"{len(self.comparison.pairs) if self.comparison else 0} pairs, "
-                    f"report: {self.report_path}"
-                )
-                QgsMessageLog.logMessage(summary, "DEM Comparator")
-            else:
-                QgsMessageLog.logMessage("Run failed", "DEM Comparator")
-        except Exception:
-            pass
+            _log_message("Task did not complete.", Qgis.Warning)
+
+        if result:
+            summary = (
+                f"Run complete. {len(self.aligned_rasters)} DEMs aligned, "
+                f"{len(self.comparison.pairs) if self.comparison else 0} pairs, "
+                f"report: {self.report_path}"
+            )
+            _log_message(summary, Qgis.Info)
+        else:
+            _log_message("Run failed", Qgis.Critical)
 
 
 __all__ = ["DemComparatorTask"]

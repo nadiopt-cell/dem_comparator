@@ -4,6 +4,52 @@ All notable changes to the **DEM Comparator** QGIS plugin are documented
 here. Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows [SemVer](https://semver.org/).
 
+## [0.3.3] — 2026-12-10
+
+### Fixed
+- **QGIS 3.44 API compatibility (P0)**: replaced the non-existent
+  `QgsApplication.qgisSettingsDir()` with `qgisSettingsDirPath()`, removed
+  the double `dem_comparator_cache/dem_comparator_cache` nesting, replaced
+  the non-existent `QgsTask.pushMessage()` with `QgsMessageLog`, fixed the
+  `isCompleted()` call in the Cancel handler, and passed the correct
+  `cache_dir=` keyword to `LocalDEMSource`.
+- **Canvas / active-layer extents** now work: validation only requires a
+  stored rectangle for the *drawn* and *manual* modes, and the dialog shows
+  a live canvas/layer extent instead of "No extent selected." Manual
+  coordinates are validated (`xmin < xmax`, `ymin < ymax`).
+- **Results appear in the project again**: `QgsRasterLayer` objects are no
+  longer constructed inside the background `QgsTask` thread. The
+  orchestrator returns `(path, name)` pairs and the plugin builds the layers
+  on the main thread before adding them to the results group.
+- **NASADEM nodata**: VRT/warp now reads each source's own nodata value
+  instead of forcing `-9999`; NASADEM's `-32768` voids are no longer treated
+  as valid -32 km elevations.
+- **Local DEM outside the AOI on Windows**: the verification dataset is
+  closed before deleting the all-nodata output, so the clear
+  "does not intersect" error is no longer replaced by a `PermissionError`.
+- **FABDEM source restored**: Microsoft Planetary Computer does not host
+  FABDEM (the `fabdem` collection id does not exist). FABDEM V1-2 is fetched
+  again from the public HuggingFace bucket `links-ads/fabdem` (no key,
+  CC BY-NC-SA 4.0).
+- **SRTM source restored**: Planetary Computer does not host SRTM either
+  (`srtm-gl-1` returns 404). SRTM is now read from the public Mapzen/AWS
+  Skadi 1 arc-second mirror (`elevation-tiles-prod`), cached locally,
+  mosaicked through a VRT and warped to the AOI. No API key required.
+- **UI**: a vector layer with an empty extent no longer prints `nan, nan`;
+  a clear "layer has no extent" message is shown instead.
+
+### Changed
+- Version bumped to 0.3.3; metadata/README now describe the real data
+  providers (HuggingFace + Planetary Computer + AWS Skadi).
+
+### Verified
+- Full test suite (90 tests) and `ruff check .` pass under QGIS 3.44.11.
+- End-to-end runs inside a real QGIS 3.44.11 session:
+  - offline run with two synthetic local DEMs (2 aligned + 1 diff layer,
+    HTML report and CSV produced, MAE/RMSE = 5.000 m as designed);
+  - online run with all five sources (GLO-30, FABDEM, NASADEM, AW3D30,
+    SRTM), result layers added to the "DEM Comparator Results" group.
+
 ## [0.3.2] — 2026-10-24
 
 ### Fixed

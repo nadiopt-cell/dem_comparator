@@ -355,19 +355,92 @@ class DEMComparatorDialog(QDialog, _FORM):
         self._update_extent_label()
 
     def _update_extent_label(self) -> None:
+        mode = self.extent_mode()
+        if mode == "canvas":
+            rect, crs_authid = self._canvas_extent()
+            if rect is None:
+                self.lblExtent.setText(tr("Canvas extent is not available."))
+            else:
+                self._set_extent_label(
+                    self.lblExtent, rect, crs_authid, tr("Canvas extent")
+                )
+            return
+        if mode == "layer":
+            layer = self._active_layer()
+            if layer is None:
+                self.lblExtent.setText(tr("No active vector layer selected."))
+            else:
+                extent = layer.extent()
+                if extent.isEmpty() or extent.isNull():
+                    self.lblExtent.setText(
+                        tr("Layer '{name}' has no extent.").format(name=layer.name())
+                    )
+                else:
+                    rect = (
+                        extent.xMinimum(), extent.yMinimum(),
+                        extent.xMaximum(), extent.yMaximum(),
+                    )
+                    self._set_extent_label(
+                        self.lblExtent,
+                        rect,
+                        layer.crs().authid(),
+                        tr("Layer '{name}'").format(name=layer.name()),
+                    )
+            return
+
         rect = self._current_extent_rect()
-        crs_authid = self._current_extent_crs_authid()
         if rect is None:
             self.lblExtent.setText(tr("No extent selected."))
         else:
-            xmin, ymin, xmax, ymax = rect
-            self.lblExtent.setText(
-                tr("Extent [{crs}]: {x1}, {y1} – {x2}, {y2}").format(
-                    crs=crs_authid,
-                    x1=f"{xmin:.4f}", y1=f"{ymin:.4f}",
-                    x2=f"{xmax:.4f}", y2=f"{ymax:.4f}",
-                )
+            self._set_extent_label(
+                self.lblExtent, rect, self._current_extent_crs_authid(), None
             )
+
+    def _set_extent_label(self, label, rect, crs_authid, prefix) -> None:
+        xmin, ymin, xmax, ymax = rect
+        text = tr("Extent [{crs}]: {x1}, {y1} \u2013 {x2}, {y2}").format(
+            crs=crs_authid,
+            x1=f"{xmin:.4f}", y1=f"{ymin:.4f}",
+            x2=f"{xmax:.4f}", y2=f"{ymax:.4f}",
+        )
+        if prefix:
+            text = f"{prefix} \u2014 {text}"
+        label.setText(text)
+
+    def _iface(self):
+        try:
+            from qgis.utils import iface
+
+            return iface
+        except Exception:
+            return None
+
+    def _canvas_extent(self):
+        """Return ((xmin, ymin, xmax, ymax), crs authid) for the map canvas."""
+        iface = self._iface()
+        if iface is None:
+            return None, None
+        try:
+            canvas = iface.mapCanvas()
+            if canvas is None:
+                return None, None
+            extent = canvas.extent()
+            rect = (
+                extent.xMinimum(), extent.yMinimum(),
+                extent.xMaximum(), extent.yMaximum(),
+            )
+            return rect, canvas.mapSettings().destinationCrs().authid()
+        except Exception:
+            return None, None
+
+    def _active_layer(self):
+        iface = self._iface()
+        if iface is None:
+            return None
+        try:
+            return iface.activeLayer()
+        except Exception:
+            return None
 
     def _emit_extent_changed(self) -> None:
         self._update_extent_label()

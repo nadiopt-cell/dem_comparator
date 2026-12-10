@@ -17,11 +17,11 @@
 - Pairwise comparison in two modes: all pairs, or against a chosen reference DEM
 - Per-pair outputs: difference raster + statistics (Mean Bias, MAE, RMSE, Std. Dev., Median, NMAD, LE90/LE95, Min/Max difference, valid pixel count)
 - **Difference histograms** (inline SVG) and a machine-readable **stats.csv** in every report
-- **Tile cache**: PC tiles are stored once per source in the QGIS profile and reused by later runs (repeat runs over the same area are near-instant and immune to SAS-token expiry)
-- **Automatic retries** with exponential backoff for transient Planetary Computer errors (HTTP 429/5xx, network hiccups)
+- **Tile cache**: downloaded tiles are stored once per source in the QGIS profile and reused by later runs (repeat runs over the same area are near-instant)
+- **Automatic retries** with exponential backoff for transient download errors (HTTP 429/5xx, network hiccups)
 - **Vertical datum awareness**: mixing EGM96-referenced (SRTM/NASADEM/AW3D30) with EGM2008-referenced (FABDEM/GLO-30) sources raises a warning in the log and the report
 - Difference rasters come **pre-styled** with a diverging blue→red colour ramp (blue = lower, red = higher)
-- Honest per-source **coverage checks** (latitude bounds + STAC probe) with clear skip reasons
+- Honest per-source **coverage checks** (latitude bounds + online probe) with clear skip reasons
 - Runs can be **cancelled** at every stage; dialog settings **persist** between QGIS sessions
 - Results are added to the project as layers grouped under **"DEM Comparator Results"**
 - **HTML report** with run parameters and the full statistics table
@@ -115,17 +115,17 @@ Licensed under the **GNU General Public License v2.0 or later** — see [LICENSE
 - **5 глобальных источников DEM**: FABDEM, Copernicus GLO-30, NASADEM, ALOS AW3D30, SRTM v3
 - **Свои файлы DEM**: добавьте локальные растры (GeoTIFF, …) в панели *Local DEM files* — они обрезаются по территории, перепроецируются и сравниваются вместе со скачанными источниками (например, лидар DTM 1 м против GLO-30)
 - **Русский интерфейс**: диалог и сообщения следуют языку QGIS (английский — резервный)
-- Все источники загружаются через **Microsoft Planetary Computer** (STAC + SAS) — **ключи API не нужны**
+- **Ключи API не нужны**: FABDEM загружается с HuggingFace, GLO-30/NASADEM/AW3D30 — через **Microsoft Planetary Computer** (STAC + SAS), SRTM — с публичного зеркала **AWS Skadi**
 - Задание территории: экстент карты, экстент векторного слоя, нарисованный прямоугольник или ручной ввод координат
 - Все растры автоматически приводятся к единой сетке (EPSG:4326; разрешение 10 / 30 / 90 м с учётом широты — наземный шаг соответствует запрошенным метрам)
 - Два режима сравнения: все пары или относительно выбранного эталонного DEM
 - Для каждой пары: растр разницы и статистика (Mean Bias, MAE, RMSE, Std. Dev., Median, NMAD, LE90/LE95, Min/Max разницы, число валидных пикселей)
 - **Гистограммы разниц** (встроенный SVG) и машиночитаемый **stats.csv** в каждом отчёте
-- **Кэш тайлов**: тайлы PC сохраняются один раз в профиль QGIS и переиспользуются (повторные прогоны по той же площади — почти мгновенные и не зависят от срока жизни SAS-токена)
-- **Автоматические повторы** с экспоненциальной задержкой при временных ошибках Planetary Computer (HTTP 429/5xx, сетевые сбои)
+- **Кэш тайлов**: скачанные тайлы сохраняются один раз в профиль QGIS и переиспользуются (повторные прогоны по той же площади — почти мгновенные)
+- **Автоматические повторы** с экспоненциальной задержкой при временных ошибках загрузки (HTTP 429/5xx, сетевые сбои)
 - **Учёт вертикальных датумов**: смешение EGM96 (SRTM/NASADEM/AW3D30) и EGM2008 (FABDEM/GLO-30) даёт предупреждение в журнале и отчёте
 - Растры разниц сразу **окрашены** в дивергентную шкалу синий→красный (синий = отрицательная разница, красный = положительная)
-- Честная **проверка покрытия** для каждого источника (широтные границы + STAC-проба) с понятными причинами пропуска
+- Честная **проверка покрытия** для каждого источника (широтные границы + онлайн-проба) с понятными причинами пропуска
 - Запуск можно **отменить** на любом этапе; настройки диалога **сохраняются** между сессиями QGIS
 - Результаты добавляются в проект группой слоёв **«DEM Comparator Results»**
 - **HTML-отчёт** с параметрами запуска и полной таблицей статистики
@@ -163,7 +163,7 @@ Licensed under the **GNU General Public License v2.0 or later** — see [LICENSE
 
 ## Журнал изменений
 
-См. [CHANGELOG.md](CHANGELOG.md). Актуально: **v0.3.1** — локальные файлы DEM как вход, русская локализация интерфейса, CI-инфраструктура (ruff + тесты в docker QGIS + автоматические ZIP релизов).
+См. [CHANGELOG.md](CHANGELOG.md). Актуально: **v0.3.3** — исправления API QGIS 3.44, рабочие источники FABDEM/SRTM, безопасное создание слоёв в главном потоке, учёт nodata по каждому источнику.
 
 ### Разработка
 

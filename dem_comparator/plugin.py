@@ -12,7 +12,9 @@ from qgis.core import (
     QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsProject,
+    QgsRasterLayer,
     QgsRectangle,
+    QgsTask,
 )
 from qgis.gui import QgisInterface
 from qgis.PyQt.QtGui import QDesktopServices
@@ -28,7 +30,6 @@ from .core.extent_utils import (
 )
 from .core.task import DemComparatorTask
 from .i18n import tr
-from .sources.base import default_source_cache_dir
 from .sources.local import LocalDEMSource, assign_local_ids
 from .sources.registry import build_shared_pc_client, get_source
 from .ui.draw_rectangle_tool import DrawnRectangleTool
@@ -139,12 +140,26 @@ class DEMComparatorPlugin:
                     tr("File not found: {path}").format(path=path),
                 )
                 return
-        if state.extent_rect is None:
-            log_warn("Validation: no extent")
-            QMessageBox.warning(
-                self._dialog, tr("DEM Comparator"), tr("No extent available.")
-            )
-            return
+        # Canvas and active-layer extents are resolved later from the live
+        # QGIS objects, so only drawn/manual modes need a stored rectangle.
+        if state.extent_mode in ("drawn", "manual"):
+            if state.extent_rect is None:
+                log_warn("Validation: no extent")
+                QMessageBox.warning(
+                    self._dialog, tr("DEM Comparator"), tr("No extent available.")
+                )
+                return
+            if state.extent_mode == "manual":
+                xmin, ymin, xmax, ymax = state.extent_rect
+                if not (xmin < xmax and ymin < ymax):
+                    log_warn("Validation: invalid manual extent")
+                    QMessageBox.warning(
+                        self._dialog,
+                        tr("DEM Comparator"),
+                        tr("Invalid manual extent: X min must be less than X max "
+                           "and Y min must be less than Y max."),
+                    )
+                    return
         if not state.output_dir:
             log_warn("Validation: no output dir")
             QMessageBox.warning(
@@ -166,7 +181,7 @@ class DEMComparatorPlugin:
 
         # ---- prepare sources (shared Planetary Computer client)
         log("Preparing sources")
-        cache_root = default_source_cache_dir(self._cache_root())
+        cache_root = self._cache_root()
         log_variable("cache_root", cache_root)
         pc_client = build_shared_pc_client(cache_root)
         sources = [
@@ -176,7 +191,7 @@ class DEMComparatorPlugin:
         # Local rasters join the downloaded ones as pseudo-sources (issue #4).
         for path, sid in assign_local_ids(state.local_paths).items():
             sources.append(
-                LocalDEMSource(path, source_id=sid, cache_root=cache_root,
+                LocalDEMSource(path, source_id=sid, cache_dir=cache_root,
                                pc_client=pc_client)
             )
         log(f"Sources ready: {[s.id for s in sources]}")
@@ -208,7 +223,10 @@ class DEMComparatorPlugin:
         QgsApplication.taskManager().addTask(self._task)
 
     def _cancel_pipeline(self) -> None:
-        if self._task is not None and not self._task.isCompleted():
+        if self._task is not None and self._task.status() not in (
+            QgsTask.Complete,
+            QgsTask.Terminated,
+        ):
             self._task.cancel()
             self.iface.messageBar().pushMessage(
                 tr("DEM Comparator"), tr("Cancellation requested…"), level=2, duration=3
@@ -229,7 +247,8 @@ class DEMComparatorPlugin:
         # 1) Add layers to the project inside a group.
         group = self._ensure_group(tr(RESULTS_GROUP))
         added = 0
-        for layer in self._task.aligned_layers:
+        for path, name in self._task.aligned_rasters:
+            layer = QgsRasterLayer(path, name)
             if layer.isValid():
                 self._add_layer_to_group(group, layer)
                 added += 1
@@ -299,7 +318,7 @@ class DEMComparatorPlugin:
 
     def _cache_root(self) -> str:
         """Return the cache root for downloaded DEM tiles."""
-        profile = QgsApplication.qgisSettingsDir()
+        profile = QgsApplication.qgisSettingsDirPath()
         return os.path.join(profile, "dem_comparator_cache")
 
     def _ensure_group(self, name: str):

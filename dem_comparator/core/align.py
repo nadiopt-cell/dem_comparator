@@ -172,7 +172,6 @@ class Aligner:
                     height=grid.height,
                     resampleAlg=self.resampling,
                     dstNodata=NODATA,
-                    srcNodata=NODATA,
                     multithread=True,
                     creationOptions=[
                         "COMPRESS=DEFLATE",

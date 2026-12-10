@@ -171,6 +171,10 @@ class LocalDEMSource(BaseDEMSource):
                 else int(arr.size)
             )
             if valid == 0:
+                # Drop the GDAL handle first: Windows refuses to unlink an
+                # open file, which turned this clear error into a
+                # PermissionError.
+                chk = None
                 os.remove(output_path)
                 raise RuntimeError(
                     f"{self.name}: no valid pixels inside the selected extent "

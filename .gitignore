@@ -17,3 +17,12 @@ PROGRESS.md
 # OS junk
 Thumbs.db
 .DS_Store
+
+# Local E2E test artifacts and extracted source copies
+qgis_smoke_out/
+qgis_smoke*.log
+source_smoke*.log
+dem_comparator-main/
+токен.txt
+замечания.md
+symbology-style.db

@@ -59,10 +59,22 @@ def test_srtm_outside_latitude_bounds(tmp_path):
     assert src.pc_client.calls == 0, "lat check must be offline (no STAC call)"
 
 
-def test_srtm_inside_latitude_bounds_reaches_probe(tmp_path):
+def test_srtm_inside_latitude_bounds_reaches_probe(tmp_path, monkeypatch):
+    # SRTM uses the public Skadi mirror, not Planetary Computer. The online
+    # probe is a HEAD request; patch it so the test stays offline.
+    import dem_comparator.sources.srtm as srtm_mod
+
+    probes = []
+
+    def fake_head(url, timeout=20):
+        probes.append(url)
+        return True
+
+    monkeypatch.setattr(srtm_mod, "_head_exists", fake_head)
     src = SRTMSource(str(tmp_path), pc_client=FakeClient(items=[_item()]))
     assert src.is_available(_extent()) is True
-    assert src.pc_client.calls == 1
+    assert probes, "availability check should probe the Skadi mirror"
+    assert src.pc_client.calls == 0, "SRTM must not call Planetary Computer"
 
 
 def test_glo30_global_bounds_accept_high_latitude(tmp_path):

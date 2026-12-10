@@ -137,6 +137,13 @@ RU: Dict[str, str] = {
     "Run failed: {exc}": "Ошибка выполнения: {exc}",
     "Done. {added} layers added. Report: {path}":
         "Готово. Добавлено слоёв: {added}. Отчёт: {path}",
+    "Canvas extent is not available.": "Охват окна карты недоступен.",
+    "No active vector layer selected.": "Не выбран активный векторный слой.",
+    "Layer '{name}'": "Слой '{name}'",
+    "Layer '{name}' has no extent.": "У слоя '{name}' нет охвата.",
+    "Invalid manual extent: X min must be less than X max and Y min must be less than Y max.":
+        "Некорректный ручной охват: X мин должен быть меньше X макс, "
+        "а Y мин — меньше Y макс.",
 }
 
 

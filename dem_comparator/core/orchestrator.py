@@ -84,8 +84,13 @@ class Orchestrator:
         resampling: str,
         comparison_mode: str,
         reference_id: Optional[str],
-    ) -> Tuple[List[QgsRasterLayer], ComparisonResult, str]:
-        """Run the full pipeline and return (aligned_layers, stats, report_path).
+    ) -> Tuple[List[Tuple[str, str]], ComparisonResult, str]:
+        """Run the full pipeline and return (aligned_rasters, stats, report_path).
+
+        ``aligned_rasters`` contains ``(path, layer_name)`` pairs. Qt layer
+        objects are deliberately *not* created here: this method runs inside
+        a background ``QgsTask`` thread, and QgsRasterLayer must be built on
+        the main (GUI) thread.
 
         :raises OrchestratorError: when no source can serve the extent.
         """
@@ -182,10 +187,10 @@ class Orchestrator:
             aligner.align([spec], grid)
             self._set_progress(_PROGRESS_AFTER_DOWNLOAD + (i + 1) * align_step)
 
-        aligned_layers: List[QgsRasterLayer] = []
-        for spec in raster_specs:
-            layer = QgsRasterLayer(spec.output_path, os.path.basename(spec.output_path))
-            aligned_layers.append(layer)
+        aligned_rasters: List[Tuple[str, str]] = [
+            (spec.output_path, os.path.basename(spec.output_path))
+            for spec in raster_specs
+        ]
 
         # 4) Compare.
         diffs_dir = os.path.join(self.output_dir, "diffs")
@@ -230,7 +235,7 @@ class Orchestrator:
         )
         self._set_progress(_PROGRESS_AFTER_REPORT)
 
-        return aligned_layers, result, report_path
+        return aligned_rasters, result, report_path
 
     @staticmethod
     def diff_layers(result: ComparisonResult) -> List[QgsRasterLayer]:
