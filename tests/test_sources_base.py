@@ -199,7 +199,7 @@ def test_download_without_cache_streams_signed_hrefs(tmp_path, monkeypatch):
     src.download(_extent(), str(out))
 
     assert downloads == [], "streaming mode must not fetch tiles to disk"
-    assert recorded["paths"] == ["https://x/t1.tif?T"]
+    assert recorded["paths"] == ["/vsicurl/https://x/t1.tif?T"]
 
 
 def test_download_cancelled_between_tiles(tmp_path, monkeypatch):

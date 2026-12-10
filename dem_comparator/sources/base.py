@@ -226,7 +226,13 @@ class BaseDEMSource(ABC):
         the tile over ``/vsicurl/`` (previous behaviour).
         """
         if not self.use_cache:
-            return item.signed_href
+            # GDAL needs the /vsicurl/ prefix to stream a remote COG. A bare
+            # https:// URL happens to work on some builds but not reliably
+            # across GDAL versions, so make the virtual filesystem explicit.
+            href = item.signed_href
+            if href.startswith("/vsicurl/"):
+                return href
+            return f"/vsicurl/{href}"
 
         path = self._tile_cache_path(item)
         if os.path.exists(path) and os.path.getsize(path) > 0:

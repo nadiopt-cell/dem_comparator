@@ -248,7 +248,10 @@ class DEMComparatorPlugin:
         ):
             self._task.cancel()
             self.iface.messageBar().pushMessage(
-                tr("DEM Comparator"), tr("Cancellation requested…"), level=2, duration=3
+                tr("DEM Comparator"),
+                tr("Cancellation requested…"),
+                level=Qgis.Warning,
+                duration=3,
             )
 
     def _on_task_progress(self, percent: float) -> None:

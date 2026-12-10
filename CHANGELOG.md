@@ -4,6 +4,15 @@ All notable changes to the **DEM Comparator** QGIS plugin are documented
 here. Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows [SemVer](https://semver.org/).
 
+## [0.3.5] — 2026-12-10
+
+### Fixed
+- The "Cancellation requested?" message bar entry still used the raw
+  `level=2`; it now uses `Qgis.Warning` like the rest of the plugin.
+- With `BaseDEMSource(use_cache=False)`, GDAL now receives the signed COG
+  URL with an explicit `/vsicurl/` prefix instead of a bare `https://`
+  URL, so remote tiles stream reliably across GDAL builds.
+
 ## [0.3.4] — 2026-12-10
 
 ### Fixed
